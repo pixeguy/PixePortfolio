@@ -35,28 +35,6 @@ body { background: var(--page-color); }
 #starfield { z-index: 1; image-rendering: pixelated; pointer-events: none; }
 #canvas-host { z-index: 3; pointer-events: none; }
 #canvas-host canvas { display: block; width: 100%; height: 100%; }
-.lettering-controls {
-  position: fixed; z-index: 8; top: 1rem; right: 1rem; width: min(285px, calc(100vw - 2rem));
-  box-sizing: border-box; padding: .8rem; border: 1px solid #75658a; border-radius: 10px;
-  background: rgba(15, 11, 24, .94); color: #eee6fa; font: 12px/1.4 Arial, sans-serif;
-  pointer-events: auto; max-height: calc(100svh - 2rem); overflow: auto;
-}
-.lettering-controls[hidden], .is-project-view .lettering-controls,
-.page-content-hidden .lettering-controls { display: none; }
-.lettering-controls summary { cursor: pointer; font-weight: 600; }
-.arena-light-controls { right: auto; left: 1rem; }
-@media (max-width: 640px) {
-  .arena-light-controls { top: auto; bottom: 1rem; max-height: 42svh; }
-}
-.lettering-controls[open] summary { margin-bottom: .75rem; }
-.lettering-controls label { display: grid; grid-template-columns: 85px 1fr 44px; align-items: center; gap: .5rem; margin: .5rem 0; }
-.lettering-controls input { width: 100%; min-width: 0; margin: 0; accent-color: #bb94d7; cursor: pointer; }
-.lettering-controls output { text-align: right; font-variant-numeric: tabular-nums; }
-.lettering-controls-footer { display: flex; align-items: center; gap: .75rem; margin-top: .75rem; }
-.lettering-controls-footer small { color: #c2b6cf; flex: 1; font-size: 10px; }
-.lettering-controls-footer button { padding: .3rem .55rem; border: 1px solid #89709a; border-radius: 4px; color: inherit; background: #3b284a; cursor: pointer; font: inherit; }
-.lettering-controls input:focus-visible, .lettering-controls button:focus-visible,
-.lettering-controls summary:focus-visible { outline: 2px solid #dab5f3; outline-offset: 3px; }
 @media (max-width: 1024px) {
   #canvas-host { height: var(--scene-full-height, 100lvh); bottom: auto; }
   #nebula, #starfield { height: var(--scene-background-height, calc(100lvh + 64px)); bottom: auto; }
@@ -659,5 +637,3 @@ body.video-pointer-active .cursor-blob { visibility: hidden; }
 .arena-world-copy #skills-section { opacity: 0 !important; }
 .ground-projects #fighting-section { visibility: hidden; }
 .ground-projects #portfolio { transition: none; }
-.hologram-controls { top: auto; bottom: 1rem; right: 1rem; max-height: 55svh; overflow-y: auto; }
-.hologram-controls label { grid-template-columns: 100px 1fr 40px; }

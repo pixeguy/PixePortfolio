@@ -3,39 +3,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { SVGLoader } from 'three/addons/loaders/SVGLoader.js';
 import { createLetterHover } from './letter-hover.js';
 
-function letteringControls() {
-  const values = { yaw:34, pitch:-4, roll:0, depth:1, nameSize:1, nameX:50, nameY:0, tilt:1, speed:3,
-    buttonYaw:34, buttonPitch:-4, buttonRoll:0, buttonDepth:1, buttonSize:1, buttonGap:1, buttonX:50, buttonY:0 };
-  const defaults={...values};
-  const panel=document.createElement('details');panel.className='lettering-controls';panel.open=true;panel.hidden=true;
-  const summary=document.createElement('summary');summary.textContent='3D name & buttons';panel.append(summary);
-  const rows=[
-    ['yaw','Name Y rotation',-180,180,1,'°'],['pitch','Name X rotation',-180,180,1,'°'],
-    ['roll','Name Z rotation',-180,180,1,'°'],['depth','Name depth',0,3,.05,'×'],
-    ['nameSize','Name size',.6,1.5,.01,'×'],['nameX','Name X',-150,150,1,'px'],['nameY','Name Y',-150,150,1,'px'],
-    ['tilt','Sway amount',0,4,.05,'×'],['speed','Sway speed',0,10,.05,'×'],
-    ['buttonYaw','Button Y rotation',-180,180,1,'°'],
-    ['buttonPitch','Button X rotation',-180,180,1,'°'],['buttonRoll','Button Z rotation',-180,180,1,'°'],['buttonDepth','Button depth',.1,3,.05,'×'],
-    ['buttonSize','Button size',.6,1.8,.05,'×'],['buttonGap','Button gap',.3,3,.05,'×'],
-    ['buttonX','Buttons X',-150,150,1,'px'],['buttonY','Buttons Y',-100,100,1,'px'],
-  ];
-  const inputs=[];
-  for(const [key,title,min,max,step,unit] of rows) {
-    const label=document.createElement('label'),caption=document.createElement('span');caption.textContent=title;
-    const input=document.createElement('input');input.type='range';input.id=`lettering-${key}`;
-    input.min=min;input.max=max;input.step=step;input.value=values[key];label.htmlFor=input.id;
-    const output=document.createElement('output');output.htmlFor=input.id;
-    const update=()=>{values[key]=Number(input.value);output.textContent=`${values[key].toFixed(unit==='×'?2:1)}${unit}`;};
-    input.addEventListener('input',update);update();label.append(caption,input,output);panel.append(label);inputs.push({key,input,update});
-  }
-  const footer=document.createElement('div');footer.className='lettering-controls-footer';
-  const note=document.createElement('small');note.textContent='Reload resets adjustments.';
-  const reset=document.createElement('button');reset.type='button';reset.textContent='Reset';
-  reset.addEventListener('click',()=>{for(const row of inputs){row.input.value=defaults[row.key];row.update();}});
-  footer.append(note,reset);panel.append(footer);panel.addEventListener('wheel',event=>event.stopPropagation());
-  document.querySelector('#viewer').append(panel);
-  return {values,panel};
-}
+const settings = { yaw:34, pitch:-4, roll:0, depth:1, nameSize:1, nameX:50, nameY:0, tilt:1, speed:3,
+  buttonYaw:34, buttonPitch:-4, buttonRoll:0, buttonDepth:1, buttonSize:1, buttonGap:1, buttonX:50, buttonY:0 };
 
 // Extruded meshes attached to the arena. The original DOM supplies responsive
 // opening placement, typing and accessible links; their hit boxes are projected.
@@ -50,21 +19,24 @@ export function createHeroLettering(renderer) {
   anchor.name='World title and social buttons';
   anchor.add(floating);scene.add(anchor);
   const extrusion=new THREE.Group();extrusion.matrix.copy(depthShear);extrusion.matrixAutoUpdate=false;floating.add(extrusion);
-  scene.add(new THREE.HemisphereLight(0xffefc5,0x49334e,1.5));
-  const key = new THREE.DirectionalLight(0xffe3ad,2.3);key.position.set(-3,4,6);scene.add(key);
-  const rim = new THREE.DirectionalLight(0xa594df,.7);rim.position.set(4,2,-3);scene.add(rim);
   const name = document.querySelector('#name-backdrop');
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const letterHover=createLetterHover(renderer,reducedMotion);
   const glyphs = [], buttons = [];
   let world=null;
   let layoutCache=null;
-  const {values: settings,panel}=letteringControls();
-  const gold = new THREE.MeshStandardMaterial({color:0xd4c444,emissive:0xd4c444,emissiveIntensity:.22,roughness:.75,metalness:.12});
-  // Flat gold faces and lit cut sides keep the graphic look of the reference.
-  const front = new THREE.MeshBasicMaterial({color:0xd4c444,toneMapped:false});
-  const side = new THREE.MeshStandardMaterial({color:0x837448,roughness:.9});
-  const plate = new THREE.MeshStandardMaterial({color:0x23182f,roughness:.85});
+  const front = new THREE.MeshBasicMaterial({color:0xdca85e,toneMapped:false,fog:false});
+  // Use a single hard threshold so extra lights cannot introduce more tones.
+  const side = new THREE.MeshBasicMaterial({toneMapped:false,fog:false});
+  side.color = front.color;
+  side.onBeforeCompile = shader => {
+    shader.vertexShader = 'varying vec3 toonNormal;\n' + shader.vertexShader.replace(
+      '#include <begin_vertex>', '#include <begin_vertex>\ntoonNormal = normal;');
+    shader.fragmentShader = 'varying vec3 toonNormal;\n' + shader.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      'float lit = step(0.5, normalize(toonNormal).z);\noutgoingLight *= mix(0.32, 1.0, lit);\n#include <opaque_fragment>');
+  };
+  const plate = new THREE.MeshBasicMaterial({color:0x23182f,toneMapped:false,fog:false});
   const ink = new THREE.LineBasicMaterial({color:0x20151f,transparent:true,opacity:.8});
 
   function makeButton(link) {
@@ -73,7 +45,7 @@ export function createHeroLettering(renderer) {
     bodyGeometry.rotateX(Math.PI/2);
     bodyGeometry.translate(0,0,-.07);
     const body = new THREE.Mesh(bodyGeometry,[side,plate,side]);body.matrixAutoUpdate=false;body.matrix.copy(depthShear);visual.add(body);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(.478,.019,6,64),gold);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(.478,.019,6,64),side);
     ring.position.z=.012;visual.add(ring);
     const svg = link.querySelector('svg');
     const paths = new SVGLoader().parse(svg.outerHTML).paths;
@@ -88,7 +60,7 @@ export function createHeroLettering(renderer) {
         if (from.distanceToSquared(to)>.0000001) curve.add(new THREE.LineCurve3(from,to));
       }
       if (!curve.curves.length) continue;
-      const tube=new THREE.Mesh(new THREE.TubeGeometry(curve,Math.max(24,points.length*3),.018,6,false),gold);
+      const tube=new THREE.Mesh(new THREE.TubeGeometry(curve,Math.max(24,points.length*3),.018,6,false),side);
       visual.add(tube);
     }
     // Keep button centres registered to their real link hit boxes while the
@@ -131,13 +103,12 @@ export function createHeroLettering(renderer) {
   return {
     attachWorld(context) {
       world=context;world.scene.add(anchor);extrusion.matrix.identity();
-      for(const material of [gold,front,side,plate])world.applyFog(material);
     },
-    render(time,width,height) {
+    render(time,width,height,outlineColor) {
+      front.color.copy(outlineColor);
       const visible=ready&&name.classList.contains('is-ready')&&!document.documentElement.classList.contains('is-loading')
         &&Number(name.dataset.heroOpacity??1)>.001;
       // Keep all title/button surfaces opaque while the camera passes them.
-      panel.hidden=!visible;
       anchor.visible=visible;
       if(!visible)return;
       const links=document.querySelector('#hero-social-links');

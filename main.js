@@ -10,8 +10,8 @@ import { createPurpleSequence } from './purple-sequence.js';
 import { createFightingSequence } from './fighting-sequence.js';
 import { createOneTimeText } from './one-time-text.js';
 import { createJourneyTimeline } from './journey-timeline.js';
-import { createArenaHero, ARENA_JOURNEY } from './arena-hero.js?v=20261027-ground-project-cut';
-import { createHeroLettering } from './hero-lettering.js?v=20261027-ground-project-cut';
+import { createArenaHero, ARENA_JOURNEY } from './arena-hero.js?v=debug-free-home';
+import { createHeroLettering } from './hero-lettering.js?v=debug-free-home';
 
 const host = document.querySelector('#canvas-host');
 // Match the existing narrow CSS layout; wider viewports retain desktop behavior.
@@ -743,7 +743,7 @@ renderer.setAnimationLoop(() => {
       renderer.setRenderTarget(null);renderer.clear();
     }
     arenaHero.prepareCamera(window.scrollY/viewportHeight);
-    heroLettering.render(time,host.clientWidth,host.clientHeight);
+    heroLettering.render(time,host.clientWidth,host.clientHeight,modelColor);
     arenaHero.render(arenaOpacity, time, window.scrollY / viewportHeight);
     modelEdges.setOpacity(1);
   }

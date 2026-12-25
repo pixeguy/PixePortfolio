@@ -12,52 +12,8 @@ const CHARACTER_Z = .170972;
 export const ARENA_JOURNEY = { start: .15, aligned: PARTICLE_LAUNCH_SCROLL+.5, firstRing: 2.2, secondRing: 4.25, end: 5.5, timeline: 6.1, skills: 6.7, groundStart: 7.325, groundReach: 8.075, groundEnd: 8.675, fadeStart: 8.675, fadeEnd: 8.676 };
 const MOTION_DEFAULTS = { rockAmount: 2.2, rockSpeed: 1.8, rockSpin: 2, grassAmount: 2.5, grassSpeed: 1.35 };
 
-function hologramControls(){
-  const defaults={size:.085,bands:716,detail:500,speed:18,refresh:30,brightness:1,duration:.25};
-  const values={...defaults},rows=[];
-  const panel=document.createElement('details');panel.className='lettering-controls hologram-controls';panel.hidden=true;
-  const summary=document.createElement('summary');summary.textContent='Hologram glitch';panel.append(summary);
-  for(const [key,title,min,max,step] of [
-    ['size','Horizontal distortion',0,.3,.005],['bands','Band noise scale',20,1200,1],
-    ['detail','Fine noise scale',10,1000,1],['speed','Flicker speed',1,60,1],
-    ['refresh','Displacement refresh',1,60,1],['brightness','Noise brightness',0,3,.05],
-    ['duration','Transition seconds',.15,1.5,.01]]){
-    const label=document.createElement('label'),caption=document.createElement('span'),input=document.createElement('input'),output=document.createElement('output');
-    caption.textContent=title;input.type='range';input.min=min;input.max=max;input.step=step;input.value=values[key];
-    const update=()=>{values[key]=Number(input.value);output.textContent=values[key].toFixed(step<1?2:0);};
-    input.addEventListener('input',update);update();label.append(caption,input,output);panel.append(label);rows.push({key,input,update});
-  }
-  const reset=document.createElement('button');reset.type='button';reset.textContent='Reset glitch';
-  reset.addEventListener('click',()=>rows.forEach(({key,input,update})=>{input.value=defaults[key];update();}));panel.append(reset);
-  panel.addEventListener('wheel',event=>event.stopPropagation());document.querySelector('#viewer').append(panel);
-  return {values,panel};
-}
-
-function runeLightControls() {
-  const defaults={rings:2,railings:16,cracks:1,reach:1,fogStrength:.55,fogStart:7,fogRange:24};
-  const values={...defaults};
-  const panel=document.createElement('details');panel.className='lettering-controls arena-light-controls';panel.hidden=true;
-  const summary=document.createElement('summary');summary.textContent='Rune lighting';panel.append(summary);
-  const rows=[];
-  const advanced=document.createElement('details'),advancedSummary=document.createElement('summary');
-  advancedSummary.textContent='Fog distance settings';advanced.append(advancedSummary);
-  for(const [key,title,min,max,step] of [['rings','Ring light',0,4,.05],['railings','Railing light',0,300,1],['cracks','Crack light',0,4,.05],['reach','Light reach',.5,2.5,.05],['fogStrength','Fog strength',0,1,.01],['fogStart','Clear until',0,30,.5],['fogRange','Fade over',5,100,1]]) {
-    const label=document.createElement('label'),caption=document.createElement('span');caption.textContent=title;
-    const input=document.createElement('input');input.type='range';input.id=`rune-light-${key}`;
-    input.min=min;input.max=max;input.step=step;input.value=values[key];label.htmlFor=input.id;
-    const output=document.createElement('output');output.htmlFor=input.id;
-    const update=()=>{values[key]=Number(input.value);output.textContent=key==='fogStrength'?`${Math.round(values[key]*100)}%`:key.startsWith('fog')?values[key].toFixed(1):`${values[key].toFixed(2)}×`;};
-    input.addEventListener('input',update);update();label.append(caption,input,output);
-    (key==='fogStart'||key==='fogRange'?advanced:panel).append(label);rows.push({key,input,update});
-  }
-  panel.append(advanced);
-  const footer=document.createElement('div');footer.className='lettering-controls-footer';
-    const note=document.createElement('small');note.textContent='Fog strength controls haze opacity. Clear until is the haze-free distance; Fade over controls how gradually haze builds (63% at that distance). Reload restores defaults.';
-  const reset=document.createElement('button');reset.type='button';reset.textContent='Reset lights';
-  reset.addEventListener('click',()=>rows.forEach(({key,input,update})=>{input.value=defaults[key];update();}));
-  footer.append(note,reset);panel.append(footer);panel.addEventListener('wheel',event=>event.stopPropagation());
-  document.querySelector('#viewer').append(panel);return {values,panel};
-}
+const HOLOGRAM_TRANSITION_SECONDS = .25;
+const RUNE_INTENSITY = {rings:2,railings:16,cracks:1};
 
 function corners(box) {
   const points = [];
@@ -147,7 +103,18 @@ function createLecternContent() {
       uniform sampler2D map;varying vec2 textUv;varying float graphY;
       void main(){
         graphClip(graphY);
-        vec4 glyph=texture2D(map,textUv);if(glyph.a<.5)discard;
+        vec2 sampleUv=textUv;
+        if(presence>=1.){
+          // Texture Y points up, so 1 minus the loop phase scans down.
+          float lineY=1.-fract(time/9.);
+          float line=1.-smoothstep(.012,.016,abs(textUv.y-lineY));
+          float burstTime=mod(time,6.4);
+          float burst=smoothstep(0.,.08,burstTime)*(1.-smoothstep(.12,.34,burstTime));
+          float jitter=graphRandom(vec2(floor(time*refreshRate),23.));
+          sampleUv.x-=line*(.014+burst*mix(.012,.034,jitter));
+        }
+        if(sampleUv.x<0.||sampleUv.x>1.)discard;
+        vec4 glyph=texture2D(map,sampleUv);if(glyph.a<.5)discard;
         gl_FragColor=vec4(glyph.rgb+vec3(graphSignal(textUv)),1.);
         #include <colorspace_fragment>
       }`});
@@ -302,7 +269,7 @@ export function createArenaHero(renderer, outlines, onProgress) {
   const timelinePlane=createLecternTimeline(contentPlane);scene.add(timelinePlane);
   const skillsPlane=createLecternSkills(contentPlane);scene.add(skillsPlane);
   const bookHologram=createBookHologram(contentPlane);scene.add(bookHologram);
-  const glitchControls=hologramControls();
+
   const pagePresence=[0,0,0];let beamPresence=0,hologramLastTime=null;
   // A +0.30 environment lift keeps shaded ruins readable without increasing
   // the warm magical sources. Cool rear illumination reaches distant towers.
@@ -317,14 +284,13 @@ export function createArenaHero(renderer, outlines, onProgress) {
     warmFront.position.set(-1,1.7,-1.8);scene.add(warmFront);
     const roseBounce = new THREE.PointLight(0xffd19a, .65, 3.5, 2);
     roseBounce.position.set(1.2,1.3,-2.3);scene.add(roseBounce);
-  const lighting=runeLightControls(), runeLights=[];
-  const ringBounce={value:1};
-  function trackLight(light,group) {
+  const ringBounce={value:RUNE_INTENSITY.rings};
+  function tuneRuneLight(light,group) {
     // Adjust actual spill colour independently of painted rune emission.
     if(group==='rings')light.color.lerp(new THREE.Color(0xffe1b2),.08);
-    runeLights.push({light,group,intensity:light.intensity,distance:light.distance});
+    light.intensity *= RUNE_INTENSITY[group];
   }
-  trackLight(warmFront,'rings');trackLight(roseBounce,'rings');
+  tuneRuneLight(warmFront,'rings');tuneRuneLight(roseBounce,'rings');
   let placement, motion, localBounds, legacyCamera, width = 1, height = 1, loaded = false;
   let environment;
   const openingPosition = new THREE.Vector3(), openingRotation = new THREE.Quaternion();
@@ -434,9 +400,9 @@ export function createArenaHero(renderer, outlines, onProgress) {
           object.color.setRGB(1,.64,.36);
           object.position.z+=.65;object.position.y+=.4;
         }
-        if (/walkway rune/i.test(source)) trackLight(object,'railings');
-        else if (/fissure|second.*pillar|tower.*crack|soft rune spill rear pillar|rear tower rune spill/i.test(source)) trackLight(object,'cracks');
-        else if (/ring.*gold|soft rune spill|character/i.test(source)) trackLight(object,'rings');
+        if (/walkway rune/i.test(source)) tuneRuneLight(object,'railings');
+        else if (/fissure|second.*pillar|tower.*crack|soft rune spill rear pillar|rear tower rune spill/i.test(source)) tuneRuneLight(object,'cracks');
+        else if (/ring.*gold|soft rune spill|character/i.test(source)) tuneRuneLight(object,'rings');
       }
       if (object.isMesh) {
         object.receiveShadow = true; object.castShadow = true;
@@ -545,21 +511,21 @@ export function createArenaHero(renderer, outlines, onProgress) {
       const materials=Array.isArray(o.material)?o.material:[o.material];
         for(const m of materials){m.roughness=.88;m.metalness=0;if(!/Lectern/.test(m.name))m.color.multiply(new THREE.Color(0xeee0c7));}
     }});scene.add(lectern);
-      const bookLight=new THREE.PointLight(0xffd399,.9,2.6,2);bookLight.position.set(0,.9,-17);scene.add(bookLight);trackLight(bookLight,'rings');
+      const bookLight=new THREE.PointLight(0xffd399,.9,2.6,2);bookLight.position.set(0,.9,-17);scene.add(bookLight);tuneRuneLight(bookLight,'rings');
       scene.add(createLecternRunes());
       for(let i=0;i<3;i++) {
         const angle=i*Math.PI*2/3;
         const light=new THREE.PointLight(0xffbf65,1.2,2.2,2);
         light.position.set(Math.cos(angle)*.45,-.12,-17.4+Math.sin(angle)*.45);
-        scene.add(light);trackLight(light,'rings');
+        scene.add(light);tuneRuneLight(light,'rings');
       }
       const rearRingBounce=new THREE.PointLight(0xffc57d,.55,3.4,2);
-      rearRingBounce.position.set(0,.65,-11.55);scene.add(rearRingBounce);trackLight(rearRingBounce,'rings');
+      rearRingBounce.position.set(0,.65,-11.55);scene.add(rearRingBounce);tuneRuneLight(rearRingBounce,'rings');
       // Broad orange bounce from the small portal illuminates its courtyard,
       // book and adjacent ruins; these lights do not increase rune emission.
       for(const [x,y,z,power,reach] of [[0,1.7,-16.5,9,6.5],[-1.4,1.4,-15.8,5,5.5],[1.4,1.4,-16.3,5,5.5]]) {
         const light=new THREE.PointLight(0xffb65b,power,reach,2);
-        light.position.set(x,y,z);scene.add(light);trackLight(light,'rings');
+        light.position.set(x,y,z);scene.add(light);tuneRuneLight(light,'rings');
       }
       environment.traverse(object=>{
         if(!object.isMesh||!(object.userData.arenaMotion==='rock'||object.parent?.userData.arenaMotion==='rock'))return;
@@ -727,17 +693,7 @@ export function createArenaHero(renderer, outlines, onProgress) {
     },
     opacity(scroll) { return loaded && placement ? 1 - THREE.MathUtils.smoothstep(scroll, ARENA_JOURNEY.fadeStart, ARENA_JOURNEY.fadeEnd) : 0; },
     render(opacity, time = performance.now(), scroll = 0) {
-      lighting.panel.hidden=!loaded||opacity<=.05;
-      glitchControls.panel.hidden=!loaded||opacity<=.05||scroll>=ARENA_JOURNEY.groundStart;
       if (!loaded || !placement || opacity <= 0) { lastEnvironmentTime = null;hologramLastTime=null;pagePresence.fill(0);beamPresence=0;return; }
-      for(const entry of runeLights) {
-        entry.light.intensity=entry.intensity*lighting.values[entry.group];
-        if(entry.distance>0) entry.light.distance=entry.distance*lighting.values.reach;
-      }
-      ringBounce.value=lighting.values.rings;
-      scene.fog.near=lighting.values.fogStart;
-      scene.fog.far=lighting.values.fogStart+lighting.values.fogRange;
-      fogStrength.value=lighting.values.fogStrength;
       animateEnvironment(time / 1000);
       updateJourney(scroll);
       const openingOutline=1-THREE.MathUtils.smoothstep(scroll,.15,.8);
@@ -748,7 +704,7 @@ export function createArenaHero(renderer, outlines, onProgress) {
       const page=scroll>=ARENA_JOURNEY.skills?2:scroll>=ARENA_JOURNEY.timeline?1:0;
       const hologramDelta=hologramLastTime===null?0:Math.min(.05,Math.max(0,(time-hologramLastTime)/1000));
       hologramLastTime=time;
-      const step=hologramDelta/glitchControls.values.duration;
+      const step=hologramDelta/HOLOGRAM_TRANSITION_SECONDS;
       for(let i=0;i<pagePresence.length;i++)if(!beamWanted||i!==page)pagePresence[i]=Math.max(0,pagePresence[i]-step);
       if(beamWanted&&pagePresence.every((value,i)=>i===page||value===0))pagePresence[page]=Math.min(1,pagePresence[page]+step);
       beamPresence=THREE.MathUtils.clamp(beamPresence+(beamWanted?1:-1)*step,0,1);
@@ -756,10 +712,9 @@ export function createArenaHero(renderer, outlines, onProgress) {
       // so scrolling away can complete the same graph effect in reverse.
       for(const [mesh,presence] of [[contentPlane,pagePresence[0]],[timelinePlane,pagePresence[1]],[skillsPlane,pagePresence[2]],[bookHologram,beamPresence]]){
         mesh.visible=presence>0;
-        const uniforms=mesh.material.uniforms,values=glitchControls.values;
+        const uniforms=mesh.material.uniforms;
         uniforms.glitch.value=presence>0&&presence<1?1-presence:0;
         uniforms.presence.value=presence;uniforms.time.value=time*.001;
-        for(const [uniform,key] of [['glitchSize','size'],['bandScale','bands'],['detailScale','detail'],['flickerSpeed','speed'],['refreshRate','refresh'],['noiseBrightness','brightness']])uniforms[uniform].value=values[key];
       }
       if(arrivalFighting){const fight=THREE.MathUtils.smoothstep(scroll,5.3,5.65);arrivalStanding.setEffectiveWeight(1-fight);arrivalFighting.setEffectiveWeight(fight);}
       if(arrivalCharacter.visible&&arrivalMixer)arrivalMixer.update(arrivalTime===null?0:Math.min(.05,(time-arrivalTime)/1000));

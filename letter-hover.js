@@ -13,7 +13,7 @@ export function createLetterHover(renderer,reducedMotion) {
     screen.set(event.clientX-bounds.left,event.clientY-bounds.top);
     pointer.set(screen.x/bounds.width*2-1,1-screen.y/bounds.height*2);
     pointerActive=screen.x>=0&&screen.x<=bounds.width&&screen.y>=0&&screen.y<=bounds.height
-      &&!event.target.closest?.('a,button,input,summary,.lettering-controls');
+      &&!event.target.closest?.('a,button,input,summary');
   },{passive:true});
   for(const event of ['pointerleave','pointercancel','blur']) {
     window.addEventListener(event,()=>{pointerActive=false;});
